@@ -1,0 +1,5 @@
+__pycache__/
+*.pyc
+*_analyzed.jpg
+*_analyzed.mp4
+*.tmp

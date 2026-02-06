@@ -1,0 +1,225 @@
+﻿MediaPipe Landmark İndeksleri ve Google Antigravity Entegrasyonu ile Yüksek Hassasiyetli Duygu Tanıma Sistemleri: Mimari Analiz ve Uygulama Protokolleri
+İnsan-bilgisayar etkileşiminin (HCI) evrimi, sistemlerin kullanıcıların yalnızca komutlarını değil, aynı zamanda duygusal durumlarını da anlamlandırmasını gerektiren bir boyuta evrilmiştir. Duygusal hesaplama (Affective Computing), bu sürecin merkezinde yer alarak, biyometrik verilerden ve özellikle yüz ifadelerinden anlam çıkarma yeteneği üzerine odaklanmaktadır.1 Yüz ifadeleri, evrensel olarak kabul edilen yedi temel duygunun —mutluluk, üzüntü, şaşkınlık, öfke, korku, iğrenme ve nötr— iletilmesinde en güçlü sözel olmayan araçtır.3 Bu duyguların dijital ortamlarda yüksek doğrulukla tespit edilmesi, yüksek yoğunluklu yüz örgü (Face Mesh) modellerinin ve bu modellerden elde edilen geometrik verilerin sofistike algoritmalarla işlenmesini gerektirir.5
+Günümüzde Google tarafından geliştirilen MediaPipe Face Mesh çözümü, gerçek zamanlı video akışlarında 468 ila 478 adet üç boyutlu yüz işaret noktasını (landmark) tahmin ederek bu alanda endüstri standardı haline gelmiştir.7 Bu rapor, MediaPipe landmark indekslerinin duygu tespiti için nasıl optimize edileceğini, matematiksel normalizasyon protokollerini ve elde edilen mantıksal çıkarımların Google Antigravity gibi gelişmiş otonom ajan platformlarına nasıl entegre edileceğini derinlemesine incelemektedir.9
+MediaPipe Face Mesh Mimari Analizi ve Veri İşleme Boru Hattı
+Duygu tanıma sistemlerinin başarısı, temel veri toplama katmanının kalitesine ve hızına bağlıdır. MediaPipe, bu ihtiyacı düşük gecikmeli ve yüksek hassasiyetli bir makine öğrenimi boru hattı ile karşılamaktadır.5 Bu boru hattı, tek bir kamera girişinden derinlik sensörüne ihtiyaç duymadan 3D yüz yüzeyi geometrisini çıkarabilen iki temel modelden oluşur.5
+ML Boru Hattı ve Model Kademeleri
+MediaPipe'ın makine öğrenimi mimarisi, hesaplama maliyetini minimize etmek ve doğruluğu maksimize etmek için aşamalı bir yaklaşım izler.7 İlk aşamada, BlazeFace adı verilen hafif bir yüz dedektörü, tüm görüntü üzerinde çalışarak yüzün konumunu ve temel altı anahtar noktasını belirler.5 Bu dedektör, mobil GPU'lar üzerinde 200-1000 FPS hızlarında çalışabilen, kısa menzilli çekimler için optimize edilmiş bir BlazeFace varyantıdır.7 Yüzün konumu belirlendikten sonra, görüntü bu bölgeye göre kırpılır; bu işlem, sonraki aşamadaki landmark modelinin tüm kapasitesini koordinat tahmin hassasiyetine odaklamasına olanak tanır.5
+İkinci aşama olan 3D landmark modeli, kırpılmış yüz görüntüsünü alarak regresyon yoluyla yaklaşık 3D yüzey geometrisini tahmin eder.6 Bu modelin çıktısı, görüntünün boyutlarına göre normalize edilmiş x ve y koordinatları ile yüzün merkezine göre bağımlı bir derinlik değeri olan z koordinatıdır.15 MediaPipe Face Landmarker V2 ile birlikte sisteme eklenen üçüncü bir model ise, bu landmark verilerini kullanarak 52 farklı blendshape skorunu tahmin eder.7 Bu skorlar, yüz kaslarının hareketlerini temsil eden katsayılardır ve duygu tespiti için landmark verilerine tamamlayıcı bir katman sağlar.7
+Model Bileşeni
+	İşlevi
+	Giriş Boyutu
+	Çıktı Formatı
+	BlazeFace
+	Yüz Tespiti ve Sınırlayıcı Kutu
+	128x128 veya 256x256
+	6 Anahtar Nokta + Kutu
+	Face Mesh Model
+	468/478 Landmark Tahmini
+	192x192 (Kırpılmış)
+	3D Koordinat Matrisi
+	Blendshape Model
+	İfade Katsayıları Tahmini
+	1x146x2
+	52 Blendshape Skoru
+	7
+Üç Boyutlu Koordinat Sistemi ve Z-Derinlik Değeri
+Geleneksel 2D landmark modelleri (68 nokta gibi), yüzün dönmesi veya eğilmesi durumunda büyük hatalar yapabilmektedir.18 MediaPipe'ın sağladığı z-koordinatı, yüzün derinliğini temsil ederek bu sorunu büyük ölçüde çözer.6 Z değeri, zayıf perspektif projeksiyon modeli altında x koordinatıyla benzer şekilde ölçeklenir ve yüzün merkezini sıfır noktası olarak kabul eder.6 Bu 3D veri seti, kafa rotasyonundan bağımsız (rotation-invariant) duygu tespiti için kritik öneme sahiptir.19 Örneğin, bir kullanıcı kafasını yana çevirdiğinde göz kenarları arasındaki 2D mesafe daralırken, 3D Öklid mesafesi sabit kalır; bu da yanlış pozitif duygu tetiklemelerini önler.13
+Duygu Sınıflandırması İçin Kritik Landmark İndeksleri
+Duyguların tespiti, yüz kaslarındaki mikro hareketlerin belirli landmark indeksleri arasındaki mesafe değişimleri ve oranları üzerinden analiz edilmesine dayanır.13 MediaPipe'ın 468 noktalı topolojisinde, her bir duygu için en yüksek ayırt ediciliği sağlayan spesifik indeks grupları bulunmaktadır.21
+Temel Duyguların Anatomik ve İndeks Bazlı Haritalanması
+Yüz Eylemi Kodlama Sistemi (FACS) tarafından tanımlanan Eylem Birimleri (AU), MediaPipe indeksleri ile doğrudan ilişkilendirilebilir.23 Araştırmalar, özellikle göz, kaş ve ağız bölgelerindeki belirli noktaların duygusal durumu en iyi yansıtan göstergeler olduğunu kanıtlamıştır.20
+Duygu Sınıfı
+	Kritik Landmark İndeksleri
+	Fizyolojik Mantık
+	Mutluluk
+	61, 291 (Ağız Köşeleri); 0, 17 (Dudak Hattı)
+	Dudak kenarlarının yana ve yukarı çekilmesi (Zygomatic Major).
+	Üzüntü
+	55, 285 (İç Kaş); 61, 291 (Mouth Corners)
+	İç kaşların yukarı kalkması; ağız köşelerinin sarkması.
+	Şaşkınlık
+	159, 145 (Göz); 65 (Kaş); 13, 14 (Ağız)
+	Gözlerin dikey açılması; kaş kalkması; çene düşmesi.
+	Öfke
+	9, 10 (Alın); 52, 282 (Kaş Üstü)
+	Kaşların birbirine yaklaşarak "V" şekli alması (Corrugator).
+	Korku
+	159, 145 (Göz Kapağı); 103, 332 (Dış Kaş)
+	Üst göz kapağının kalkması; kaşların düzleşerek yükselmesi.
+	İğrenme
+	193, 122 (Burun Çevresi); 0 (Üst Dudak)
+	Burun köprüsünün kırışması; üst dudağın yukarı çekilmesi.
+	Nötr
+	Tüm 468 Nokta
+	Yüz kaslarının serbest ve kalibrasyon değerinde olması.
+	21
+Dudak bölgesindeki değişimleri analiz etmek için özellikle alt dudak (61, 146, 91, 181, 84, 17, 314, 405, 321, 375, 291) ve üst dudak (185, 40, 39, 37, 0, 267, 269, 270) indeksleri arasındaki dikey mesafe, ağız açıklığı oranını (MAR) belirlemede kullanılır.21 Kaş bölgesinde ise sağ kaş (70, 63, 105, 66, 107, 55, 65, 52, 53, 46) ve sol kaş (336, 296, 334, 293, 300, 276, 283, 282, 295, 285) indeksleri arasındaki mesafe, öfke ve endişe durumlarını ayırt etmek için temel veriyi sağlar.21
+Matematiksel Normalizasyon ve Özellik Mühendisliği
+Ham koordinat verileri, kullanıcının kameraya olan uzaklığına veya yüz boyutuna göre değişiklik gösterdiği için doğrudan kullanılamaz.15 Bu nedenle, duygu tespiti algoritmalarında geometrik özelliklerin normalleştirilmesi zorunludur.13
+Öklid Mesafesi ve Vektörel Analiz
+Duygu tespiti için kullanılan en yaygın özellik, iki landmark noktası arasındaki 3D Öklid mesafesidir.13    ve    noktaları arasındaki mesafe    şu formülle hesaplanır:
+  
+
+13
+Bu mesafeler, yüzün toplam genişliği (genellikle 234 ve 454 numaralı noktalar arası mesafe) veya gözler arasındaki mesafe gibi sabit bir "referans uzunluğa" bölünerek normalleştirilir.19 Bu işlem, ölçek varyasyonlarını ortadan kaldırarak verinin "mesafeden bağımsız" hale gelmesini sağlar.16
+Göz ve Ağız En-Boy Oranları (EAR ve MAR)
+Özellikle şaşkınlık ve yorgunluk gibi durumların tespiti için Göz En-Boy Oranı (EAR) ve Ağız En-Boy Oranı (MAR) kritik parametrelerdir.26 EAR, gözün dikey açıklığının yatay genişliğine oranı olarak tanımlanır ve şu şekilde formüle edilir:
+  
+
+Burada pay kısmındaki değerler göz kapaklarının dikey mesafesini, payda ise gözün toplam genişliğini temsil eder.26 EAR değerinin 0.25'in altına düşmesi gözlerin kapalı olduğunu, normalin üzerine çıkması ise şaşkınlık veya korku belirtisi olan "göz büyümesini" ifade eder.18 MAR ise benzer şekilde ağız dikey açıklığının (indeks 13 ve 14) yatay genişliğe (indeks 61 ve 291) oranıdır ve şaşkınlık anındaki "O" şeklindeki ağız formunu doğrulamak için kullanılır.29
+Duygu Hesaplama Mantığı ve Karar Eşikleri
+Her bir duygunun tespiti, belirli landmark grupları üzerindeki eşik değerlerin (threshold) kontrol edilmesine dayanır. Bu mantık, genellikle bir kalibrasyon aşamasından sonra elde edilen "baz" değerlerle karşılaştırma yaparak çalışır.2
+Mutluluk (Happiness) Mantığı
+Mutluluğun tespiti için en iyi sonucu veren yöntem, ağız köşeleri (61, 291) arasındaki yatay mesafenin baz değerden en az %20 daha fazla artması ve bu noktaların y-ekseninde burun ucuna (4) göre yukarı doğru hareket etmesidir.21 Ayrıca, yanakların yükselmesiyle gözlerin alt kısmındaki landmarkların (373, 380) birbirine yaklaşması mutluluğun yoğunluğunu doğrular.23
+Üzüntü (Sadness) Mantığı
+Üzüntü tespiti, iç kaş noktalarının (55, 285) dikeyde yükselmesi ve ağız köşelerinin (61, 291) çene hattına doğru aşağı sarkması ile gerçekleştirilir.3 Bu durum genellikle kaşların dış kısımlarının sabit kalması veya hafifçe aşağı inmesiyle birleşir; bu da "ters U" şeklinde bir kaş formu oluşturur.33
+Şaşkınlık (Surprise) Mantığı
+Şaşkınlık, en belirgin geometrik değişime sahip duygudur. EAR değerinin (indeks 159, 145) baz değerin %30 üzerine çıkması ve MAR değerinin (indeks 13, 14) baz değerden %50 daha büyük olması şaşkınlık teşhisi için yeterli kabul edilir.26 Kaşların (65, 295) alın merkezine (10) doğru yükselmesi bu ifadeyi tamamlar.21
+Öfke (Anger) Mantığı
+Öfke tespitinde kaşların birbirine yaklaşma miktarı (indeks 52 ve 282 arasındaki mesafe azalması) temel metriktir.22 Alın merkezindeki (9, 10) landmarkların birbirine yaklaşarak "V" şeklinde bir çukur oluşturması ve dudakların (0, 17) birbirine bastırılarak incelmesi öfke durumunu kesinleştirir.27
+Korku (Fear) ve İğrenme (Disgust) Mantığı
+Korku, şaşkınlığa benzer göz genişlemesi (159, 145) gösterse de, kaşların yükselirken düzleşmesi (103, 332) ile ayırt edilir.23 İğrenme ise burun köprüsündeki (193, 122) noktaların birbirine yaklaşması ve üst dudağın (0) buruna doğru çekilmesiyle karakterizedir.21
+Duygu
+	Mesafe Değişimi
+	Oran/Mantık
+	İlgili İndeksler
+	Mutluluk
+	Yatay Artış
+	Dudak Kenarı ↑
+	61, 291, 0, 17
+	Üzüntü
+	Dikey Artış
+	İç Kaş ↑, Dudak ↓
+	55, 285, 61, 291
+	Şaşkınlık
+	Dikey Artış
+	EAR > 0.35, MAR > 0.4
+	159, 145, 13, 14
+	Öfke
+	Mesafe Azalması
+	Kaşlar ←→
+	9, 10, 52, 282
+	Korku
+	Yatay/Dikey
+	Göz Kapakları ↑↑
+	159, 145, 103, 332
+	İğrenme
+	Mesafe Azalması
+	Burun Kırışıklığı
+	193, 122, 0
+	20
+Google Antigravity Sistemi ve Ajan Temelli Uygulama Entegrasyonu
+Duygu tanıma algoritmalarının modern yazılım geliştirme süreçlerine entegrasyonu, Google Antigravity gibi "ajan-öncelikli" (agent-first) platformlar sayesinde yeni bir boyuta taşınmıştır. Antigravity, bir AI ajanının terminale, kod düzenleyiciye ve tarayıcıya doğrudan erişim sağlayarak karmaşık görevleri otonom olarak yürütmesine olanak tanıyan bir geliştirme ekosistemidir.9
+Antigravity Skills (Beceriler) Kavramı
+Antigravity'nin temel yapı taşı olan "Skills," bir ajanın belirli bir görevi yerine getirmek için ihtiyaç duyduğu talimatları ve betikleri içeren modüler paketlerdir.10 Duygu tespiti mantığı, Antigravity içerisinde bir "Beceri" olarak tanımlanabilir.10 Bu beceriler, statik sistem promptlarının aksine, yalnızca ajanın o görevi yapması gerektiğinde bağlama yüklenir; bu da "ilerlemeli ifşa" (progressive disclosure) yoluyla token verimliliği ve akıl yürütme doğruluğu sağlar.10
+Bir Antigravity becerisi şu dizin yapısına sahiptir:
+* SKILL.md: Beceri tanımı, tetikleyici açıklamalar ve talimatlar.11
+* scripts/: Landmark verilerini işleyen Python veya Node.js betikleri.10
+* resources/: Eşik değerleri veya kalibrasyon şablonları.11
+Antigravity İçin Duygu Analizi Prompt Mühendisliği
+Antigravity ajanı için hazırlanan prompt, landmark verilerini nasıl yorumlayacağını ve hangi eşik değerleri kullanacağını kesin bir dille tanımlamalıdır.11 Ajanın bu beceriyi doğru zamanda tetiklemesi için SKILL.md içindeki description alanı "trigger phrase" (tetikleyici ifade) işlevi görür.10
+Aşağıda, MediaPipe indekslerini kullanan gelişmiş bir Antigravity beceri dosyası (SKILL.md) örneği yer almaktadır:
+________________
+name: face-mesh-emotion-engine description: Bu beceriyi, kullanıcıdan gelen MediaPipe Face Mesh landmark matrislerini analiz ederek yedi temel duyguyu (Mutluluk, Üzüntü, Şaşkınlık, Öfke, Korku, İğrenme, Nötr) sınıflandırmak için kullanın. Sayısal koordinatları duygusal çıkarımlara dönüştürme konusunda uzmandır.
+Duygu Analiz Motoru Talimatları
+Hedef
+Verilen 468 adet 3D landmark koordinatını kullanarak, yüz kaslarındaki değişimleri geometrik oranlar üzerinden hesaplamak ve en yüksek olasılıklı duygu durumunu raporlamak.
+Teknik Hesaplama Protokolü
+Ajan, analiz sırasında aşağıdaki indeks çiftleri arasındaki Öklid mesafelerini baz almalıdır:
+1. Ölçek Normalizasyonu: Herhangi bir hesaplamadan önce tüm mesafeleri (yüz genişliği) mesafesine bölerek normalize et.
+2. Mutluluk Analizi:
+   * yatay mesafesi baz değerden > %20 ise.
+   * dikey mesafesi baz değerden > %15 azalmışsa (gülümseme gerginliği).
+3. Şaşkınlık Analizi:
+   * Göz Açıklığı: ( mesafesi) / ( mesafesi) > 0.4 ise.
+   * Ağız Açıklığı: ( mesafesi) / ( mesafesi) > 0.5 ise.
+4. Öfke Analizi:
+   * Kaş Çatması: arasındaki mesafe baz değerden < %25 azalmışsa.
+   * Alın Merkezi: koordinatları birbirine doğru daralmışsa.
+5. İğrenme Analizi:
+   * Burun Kırışıklığı: mesafesi baz değerden < %30 azalmışsa.
+Kısıtlamalar
+* Asla ham görüntülere erişmeye çalışma, yalnızca koordinat matrisini (results.multi_face_landmarks) işle.
+* Eğer veriler eksikse, tahmin yürütmek yerine "Düşük Güven Skoru" bildir.
+* Analiz sonuçlarını her zaman JSON formatında ve olasılık yüzdeleriyle sun.
+Örnek Kullanım
+Kullanıcı: "Şu koordinatları analiz et: {61: [0.35, 0.65], 291: [0.65, 0.65], 13: [0.5, 0.52], 14: [0.5, 0.58]}"
+Ajan: "Analiz tamamlandı. Ağız köşelerindeki yatay genişleme ve düşük dikey açıklık oranı %88 olasılıkla MUTLULUK (Gülümseme) ifadesine işaret ediyor."
+10
+Duygu Tanıma Sistemlerinde Doğruluk ve Performans Optimizasyonu
+Gerçek zamanlı uygulamalarda yüksek doğruluk elde etmek, yalnızca doğru indeksleri seçmekle değil, aynı zamanda veri gürültüsünü (jitter) yönetmekle ilgilidir.19
+Zaman Serisi Analizi ve Hareket Dinamiği
+Anlık bir kare üzerinden yapılan duygu tespiti hatalı olabilir. Bu nedenle, MediaPipe verileri genellikle 5 ila 10 karelik kayan pencere (sliding window) tamponlarında tutulur.13 Duygusal ifadelerin başlangıç (onset), zirve (apex) ve bitiş (offset) evreleri arasındaki farklar analiz edilerek, mikro ifadeler ile kalıcı ruh halleri birbirinden ayırt edilir.2 Bu yöntem, özellikle "Şaşkınlık" gibi çok hızlı gelişen ve kaybolan duyguların yakalanmasında %92.4'e varan doğruluk oranları sağlar.18
+Karşılaştırmalı Performans Verileri
+MediaPipe, diğer landmark kütüphaneleriyle (Dlib veya Haar-Cascade gibi) karşılaştırıldığında, hem hız hem de yoğunluk açısından üstünlük sağlar.18
+Yöntem
+	Nokta Sayısı
+	Ortalama FPS (Mobil GPU)
+	Doğruluk (FER-2013)
+	Dlib (68 noktalı)
+	68
+	6 - 9 FPS
+	%95.25
+	MediaPipe Face Mesh
+	468
+	20 - 100 FPS
+	%94.4
+	MediaPipe + GNN
+	468+
+	15 - 30 FPS
+	%97.0
+	Haar-Cascade + CNN
+	N/A
+	10 - 20 FPS
+	%91.2
+	1
+Araştırmalar, MediaPipe landmark verilerinin bir Graf Sinir Ağı (GNN) ile birleştirilmesinin, özellikle maskeli yüzlerde veya düşük ışıklı ortamlarda doğruluğu %91.2'nin üzerine çıkardığını göstermektedir.3 GNN yapısı, landmarkları düğüm olarak kabul ederek yüzdeki mekansal ilişkileri daha iyi modeller.33
+Sektörel Uygulama Alanları ve Gelecek Projeksiyonları
+Gelişmiş duygu tanıma sistemleri, yalnızca sosyal robotik alanında değil, tıp ve güvenlik gibi kritik sektörlerde de devrim yaratmaktadır.1
+Klinik Psikoloji ve Mental Sağlık İzleme
+Landmark bazlı duygu analizi, depresyonun erken teşhisinde objektif bir veri kaynağı sunar.2 Uzun süreli üzüntü veya öfke belirtilerinin (sustained negative emotions) tespiti, sistemin otomatik olarak bir "Mental Health Scoring" (Ruh Sağlığı Puanlaması) oluşturmasını sağlar.2 Susturulmuş duygusal tepkiler (alexithymia) veya anormal göz kırpma hızları, TSSB gibi durumların tanımlanmasında biyobelirteç olarak kullanılmaktadır.1
+Akıllı Araç Güvenliği ve Sürücü İzleme
+Otomotiv sektöründe, MediaPipe tabanlı sistemler sürücünün dikkat dağınıklığını, uykusuzluğunu ve öfke durumunu izler.26 EAR (Göz Açıklığı) ve MAR (Esneme Tespiti) verileri, MobileNetV2 gibi hafif CNN modelleriyle birleştirilerek sürücü fatigue (yorgunluk) tespiti %99.9 hassasiyetle gerçekleştirilmektedir.29 Bu sistemler, sürücünün duygusal durumuna göre araç içi ambiyans aydınlatmasını veya uyarı seslerini dinamik olarak ayarlayabilir.18
+Sonuç
+Yüksek hassasiyetli duygu tanıma sistemleri, MediaPipe'ın sağladığı 468 noktalı zengin landmark seti ile yeni bir standart kazanmıştır. 61, 291, 193 ve 159 gibi kritik indeksler üzerinden yürütülen geometrik analizler, yüz kaslarının mikroskobik hareketlerini sayısal verilere dönüştürerek evrensel duyguların %90'ın üzerinde doğrulukla tespit edilmesine olanak tanır.6
+Google Antigravity platformu, bu karmaşık algoritmik süreci otonom ajanların kullanabileceği "Beceriler" (Skills) haline getirerek, yazılımın yalnızca mantıksal değil, aynı zamanda duygusal bir zekaya da sahip olmasını sağlar.9 Gelecekte, bu teknolojilerin daha da küçülerek giyilebilir cihazlara (akıllı gözlükler gibi) entegre edilmesi, görme engelli bireylerin sosyal etkileşimlerini anlamlandırmasından, otonom araçların sürücü stresini yönetmesine kadar geniş bir yelpazede insan yaşam kalitesini artıracaktır.24 Duygusal hesaplamanın başarısı, bu raporun sunduğu teknik derinlikteki indeks optimizasyonlarının ve ajan temelli akıl yürütme protokollerinin disiplinler arası bir yaklaşımla uygulanmasına bağlı kalacaktır.2
+Alıntılanan çalışmalar
+1. An image with 468 annotated landmarks using MediaPipe face mesh. - ResearchGate, erişim tarihi Şubat 6, 2026, https://www.researchgate.net/figure/An-image-with-468-annotated-landmarks-using-MediaPipe-face-mesh_fig8_358301652
+2. Facial Expression Recognition for Mental Health - International Journal of Scientific Research and Engineering Trends, erişim tarihi Şubat 6, 2026, https://ijsret.com/wp-content/uploads/IJSRET_V11_issue6_129.pdf
+3. Development of Real-Time Landmark-Based Emotion Recognition CNN for Masked Faces - PMC - NIH, erişim tarihi Şubat 6, 2026, https://pmc.ncbi.nlm.nih.gov/articles/PMC9698760/
+4. Facial expression recognition using visual transformer with histogram of oriented gradients - IS&T | Library - Imaging.org, erişim tarihi Şubat 6, 2026, https://library.imaging.org/ei/articles/35/9/IPAS-291
+5. mediapipe/docs/solutions/face_mesh.md at master · google-ai-edge ..., erişim tarihi Şubat 6, 2026, https://github.com/google-ai-edge/mediapipe/blob/master/docs/solutions/face_mesh.md
+6. MediaPipe Face Mesh - GitHub, erişim tarihi Şubat 6, 2026, https://github.com/google-ai-edge/mediapipe/wiki/MediaPipe-Face-Mesh
+7. Face landmark detection guide | Google AI Edge, erişim tarihi Şubat 6, 2026, https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker
+8. layout: forward target: https://developers.google.com/mediapipe/solutions/vision/face_landmarker/ title: Face Mesh parent: MediaPipe Legacy Solutions nav_order: 2 — MediaPipe v0.7.5 documentation - Read the Docs, erişim tarihi Şubat 6, 2026, https://mediapipe.readthedocs.io/en/latest/solutions/face_mesh.html
+9. I Built a Complete Cloud Solution Just One Prompt — Here's How Google Antigravity Changed Everything | by Vishal Bulbule - Medium, erişim tarihi Şubat 6, 2026, https://medium.com/google-cloud/i-built-a-complete-cloud-sjust-one-prompt-heres-how-google-antigravity-changed-everything-5b4d35432a57
+10. Tutorial : Getting Started with Google Antigravity Skills - Medium, erişim tarihi Şubat 6, 2026, https://medium.com/google-cloud/tutorial-getting-started-with-antigravity-skills-864041811e0d
+11. Authoring Google Antigravity Skills, erişim tarihi Şubat 6, 2026, https://codelabs.developers.google.com/getting-started-with-antigravity-skills
+12. Facial landmark detection made easy with MediaPipe - Samuel Pröll - Homepage, erişim tarihi Şubat 6, 2026, https://www.samproell.io/posts/yarppg/yarppg-face-detection-with-mediapipe/
+13. Deep Learning-Based Real-Time Sequential Facial Expression Analysis Using Geometric Features - arXiv, erişim tarihi Şubat 6, 2026, https://arxiv.org/html/2512.05669v1
+14. Face detection guide | Google AI Edge, erişim tarihi Şubat 6, 2026, https://ai.google.dev/edge/mediapipe/solutions/vision/face_detector
+15. Normalize the hand size - question - Forum - VVVV, erişim tarihi Şubat 6, 2026, https://forum.vvvv.org/t/normalize-the-hand-size/23695
+16. 478-Point Normalized 3D Facial Landmark Dataset - Kaggle, erişim tarihi Şubat 6, 2026, https://www.kaggle.com/datasets/psewmuthu/emotion-video-facial-landmarks
+17. Emotion estimation from video footage with LSTM - arXiv, erişim tarihi Şubat 6, 2026, https://arxiv.org/html/2501.13432v1
+18. A Comprehensive Survey and Evaluation of MediaPipe Face Mesh for Human Emotion Recognition | Request PDF - ResearchGate, erişim tarihi Şubat 6, 2026, https://www.researchgate.net/publication/387923091_A_Comprehensive_Survey_and_Evaluation_of_MediaPipe_Face_Mesh_for_Human_Emotion_Recognition
+19. Distance between facial landmarks changes with head rotation using MediaPipe Face Landmarks and Three.js, erişim tarihi Şubat 6, 2026, https://discourse.threejs.org/t/distance-between-facial-landmarks-changes-with-head-rotation-using-mediapipe-face-landmarks-and-three-js/82873
+20. Mediapipe-MLP for Emotion Recognition - Kaggle, erişim tarihi Şubat 6, 2026, https://www.kaggle.com/code/hughiephan/mediapipe-mlp-for-emotion-recognition
+21. Mediapipe landmarks detection for each individual part, like an face-oval, eyes, lips, and Eyebrows - GitHub Gist, erişim tarihi Şubat 6, 2026, https://gist.github.com/Asadullah-Dal17/fd71c31bac74ee84e6a31af50fa62961
+22. graph for face emotion - Kaggle, erişim tarihi Şubat 6, 2026, https://www.kaggle.com/code/abduzzami/graph-for-face-emotion
+23. Detecting Emotion in Faces Using Geometric Features | by Carlos Argueta | Medium, erişim tarihi Şubat 6, 2026, https://soulhackerslabs.com/detecting-emotion-in-faces-using-geometric-features-a9a7febe024f
+24. Masked Face Emotion Recognition Based on Facial Landmarks and Deep Learning Approaches for Visually Impaired People - PubMed Central, erişim tarihi Şubat 6, 2026, https://pmc.ncbi.nlm.nih.gov/articles/PMC9921901/
+25. A Weighted Facial Expression Analysis for Pain Level Estimation - PMC - NIH, erişim tarihi Şubat 6, 2026, https://pmc.ncbi.nlm.nih.gov/articles/PMC12112665/
+26. Driver Drowsiness Detection Using Mediapipe In Python - Learn OpenCV, erişim tarihi Şubat 6, 2026, https://learnopencv.com/driver-drowsiness-detection-using-mediapipe-in-python/
+27. Sentiment Analysis Using Mediapipe Facial Landmark - Kaggle, erişim tarihi Şubat 6, 2026, https://www.kaggle.com/code/hacker4good/sentiment-analysis-using-mediapipe-facial-landmark
+28. Mediapipe landmark face/hand/pose sequence number list view | by Hotaru Komajou, erişim tarihi Şubat 6, 2026, https://medium.com/@hotakoma/mediapipe-landmark-face-hand-pose-sequence-number-list-view-778364d6c414
+29. Driver Monitoring System Using Computer Vision for Real-Time Detection of Fatigue, Distraction and Emotion via Facial Landmarks and Deep Learning - MDPI, erişim tarihi Şubat 6, 2026, https://www.mdpi.com/1424-8220/26/3/889
+30. How to Normalize Hand Landmark Positions in Video Frames Using MediaPipe?, erişim tarihi Şubat 6, 2026, https://stackoverflow.com/questions/78329439/how-to-normalize-hand-landmark-positions-in-video-frames-using-mediapipe
+31. Create your own depth measuring tool with MediaPipe FaceMesh in Javascript - Medium, erişim tarihi Şubat 6, 2026, https://medium.com/@susanne.thierfelder/create-your-own-depth-measuring-tool-with-mediapipe-facemesh-in-javascript-ae90abae2362
+32. Modelling Lips State Detection Using CNN for Non-verbal Communications - ResearchGate, erişim tarihi Şubat 6, 2026, https://www.researchgate.net/publication/364150606_Modelling_Lips_State_Detection_Using_CNN_for_Non-verbal_Communications
+33. (PDF) Development of Real-Time Landmark-Based Emotion Recognition CNN for Masked Faces - ResearchGate, erişim tarihi Şubat 6, 2026, https://www.researchgate.net/publication/365394459_Development_of_Real-Time_Landmark-Based_Emotion_Recognition_CNN_for_Masked_Faces
+34. HCC: An explainable framework for classifying discomfort from video - Robotics Research Lab, UNR, erişim tarihi Şubat 6, 2026, https://rrl.cse.unr.edu/media/documents/2025/ISVC_Conference_Paper_Valentine___Webb__REU_2024_.pdf
+35. What are Google Antigravity Skills? Build 24/7 AI Agents | VERTU, erişim tarihi Şubat 6, 2026, https://vertu.com/lifestyle/mastering-google-antigravity-skills-the-ultimate-guide-to-extending-agentic-ai-in-2026/
+36. Agent Skills - Google Antigravity Documentation, erişim tarihi Şubat 6, 2026, https://antigravity.google/docs/skills
+37. Master Google Antigravity Skills: Build Autonomous AI Agents | VERTU, erişim tarihi Şubat 6, 2026, https://vertu.com/lifestyle/mastering-google-antigravity-skills-a-comprehensive-guide-to-agentic-extensions-in-2026/
+38. US20240350052A1 - Artificial intelligence (ai) and machine learning (ml) based graphical user interface (gui) system for early detection of depression symptoms using facial expression recognition and electroencephalogram - Google Patents, erişim tarihi Şubat 6, 2026, https://patents.google.com/patent/US20240350052A1/en
